@@ -1,0 +1,124 @@
+name: a11ypulse
+
+x-api-environment: &api-environment
+  DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-a11ypulse}:${POSTGRES_PASSWORD:-a11ypulse-dev}@postgres:5432/${POSTGRES_DB:-a11ypulse}
+  REDIS_URL: redis://redis:6379/0
+  WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:3000}
+  SERVICE_NAME: ${SERVICE_NAME:-a11ypulse-api}
+  ENVIRONMENT: ${ENVIRONMENT:-development}
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+  LOG_FORMAT: json
+  OTEL_ENABLED: ${OTEL_ENABLED:-false}
+  OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+  DD_SERVICE: ${DD_SERVICE:-a11ypulse-api}
+  DD_ENV: ${DD_ENV:-development}
+  DD_VERSION: ${DD_VERSION:-0.1.0}
+  SCAN_MAX_RETRIES: ${SCAN_MAX_RETRIES:-3}
+  SCAN_RETRY_BACKOFF_SECONDS: ${SCAN_RETRY_BACKOFF_SECONDS:-5}
+  SCAN_RETRY_BACKOFF_MAX_SECONDS: ${SCAN_RETRY_BACKOFF_MAX_SECONDS:-60}
+  SCAN_JOB_TIME_LIMIT_SECONDS: ${SCAN_JOB_TIME_LIMIT_SECONDS:-300}
+  SCAN_JOB_SOFT_TIME_LIMIT_SECONDS: ${SCAN_JOB_SOFT_TIME_LIMIT_SECONDS:-240}
+  SCAN_RESULT_EXPIRES_SECONDS: ${SCAN_RESULT_EXPIRES_SECONDS:-3600}
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-a11ypulse}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-a11ypulse-dev}
+      POSTGRES_DB: ${POSTGRES_DB:-a11ypulse}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U ${POSTGRES_USER:-a11ypulse} -d ${POSTGRES_DB:-a11ypulse}
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:8-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build:
+      context: ./apps/api
+      dockerfile: Dockerfile
+    environment: *api-environment
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          python -c "import urllib.request;
+          urllib.request.urlopen('http://localhost:8000/health', timeout=3).read()"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  worker:
+    build:
+      context: ./apps/api
+      dockerfile: Dockerfile
+    command: ["python", "-m", "a11ypulse.workers"]
+    environment: *api-environment
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          celery -A a11ypulse.workers.celery_app inspect ping
+          -d "celery@$$HOSTNAME" --timeout 5
+      interval: 10s
+      timeout: 10s
+      retries: 5
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        # O fetch acontece no servidor do Next; dentro da rede do Compose o
+        # host é o serviço `api`, não `localhost` do navegador.
+        NEXT_PUBLIC_API_BASE_URL: http://api:8000
+    ports:
+      - "3000:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          node -e "fetch('http://localhost:3000')
+          .then(r => process.exit(r.ok ? 0 : 1))
+          .catch(() => process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres_data:
+  redis_data:

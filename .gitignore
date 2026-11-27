@@ -1,0 +1,32 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+apps/api/dist/
+apps/api/build/
+
+# Node
+node_modules/
+.next/
+out/
+coverage/
+playwright-report/
+test-results/
+*.tsbuildinfo
+
+# Ambiente (segredos nunca versionados)
+.env
+.env.*
+!.env.example
+
+# Ferramentas e SO
+*.log
+.DS_Store
+.idea/
+.vscode/
+graphify-out/

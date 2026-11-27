@@ -1,0 +1,17 @@
+{
+  "name": "a11ypulse",
+  "private": true,
+  "packageManager": "pnpm@12.4.1",
+  "scripts": {
+    "dev": "pnpm --filter @a11ypulse/web dev",
+    "start": "pnpm --filter @a11ypulse/web start",
+    "lint": "pnpm --filter @a11ypulse/web lint",
+    "format": "pnpm --filter @a11ypulse/web format",
+    "format:check": "pnpm --filter @a11ypulse/web format:check",
+    "typecheck": "pnpm --filter @a11ypulse/web typecheck",
+    "test": "pnpm --filter @a11ypulse/web test",
+    "test:e2e": "pnpm --filter @a11ypulse/web test:e2e",
+    "build": "pnpm --filter @a11ypulse/web build",
+    "check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test"
+  }
+}
